@@ -1,9 +1,9 @@
 """
 High-Precision, Low-Latency Gesture Detector using Google MediaPipe Hands.
 
-Detects four distinct, unambiguous hand states:
-- TWO_FINGERS: Index & Middle extended up; Ring, Pinky, Thumb folded (Scroll Down / Toggle)
-- ONE_FINGER:  Index extended up; Middle, Ring, Pinky, Thumb folded (Scroll Back Up)
+Detects four distinct, scale-invariant hand states:
+- TWO_FINGERS: Index & Middle extended up; Ring & Pinky folded (Scroll Down / Toggle)
+- ONE_FINGER:  Index extended up; Middle, Ring & Pinky folded (Scroll Back Up)
 - OPEN_PALM:   All 4 main fingers extended (Deliberate Stop)
 - CLOSED_FIST: All 4 main fingers curled into palm (Stop / Idle)
 """
@@ -39,8 +39,8 @@ class GestureDetector:
 
     def __init__(
         self,
-        min_detection_confidence=0.65,
-        min_tracking_confidence=0.55,
+        min_detection_confidence=0.60,
+        min_tracking_confidence=0.50,
         model_complexity=0,
     ):
         self.mp_hands = mp.solutions.hands
@@ -55,6 +55,7 @@ class GestureDetector:
 
         self._last_raw_gesture = Gesture.NONE
         self._streak = 0
+        self.hand_present = False
         self.required_consecutive_frames = self.CONFIRM_FRAMES[Gesture.TWO_FINGERS]
 
     @staticmethod
@@ -64,8 +65,7 @@ class GestureDetector:
 
     def _is_finger_extended(self, landmarks, tip_i, dip_i, pip_i, mcp_i, wrist_i=0):
         """
-        Verifies if a finger is clearly extended upward.
-        Uses strict joint height order, knuckle-to-tip ratio, and wrist clearance.
+        Verifies if a finger is extended upward, tolerant of mild tilt/foreshortening.
         """
         tip = landmarks[tip_i]
         dip = landmarks[dip_i]
@@ -73,8 +73,8 @@ class GestureDetector:
         mcp = landmarks[mcp_i]
         wrist = landmarks[wrist_i]
 
-        # 1. Height order: tip highest (smallest y), then dip, pip, mcp
-        if not (tip.y < dip.y < pip.y and tip.y < mcp.y):
+        # 1. Upward direction: tip above PIP and DIP above knuckle
+        if not (tip.y < pip.y and dip.y < mcp.y):
             return False
 
         # 2. Elongation check: knuckle-to-tip vs knuckle-to-pip
@@ -82,11 +82,11 @@ class GestureDetector:
         d_pip_mcp = self._dist(pip, mcp)
         if d_pip_mcp <= 0.0001:
             return False
-        if (d_tip_mcp / d_pip_mcp) < 1.55:
+        if (d_tip_mcp / d_pip_mcp) < 1.38:
             return False
 
         # 3. Distance from wrist
-        if self._dist(tip, wrist) < self._dist(pip, wrist) * 1.15:
+        if self._dist(tip, wrist) < self._dist(pip, wrist) * 1.12:
             return False
 
         return True
@@ -115,10 +115,14 @@ class GestureDetector:
     def classify_hand(self, landmarks):
         """
         Classifies 21 hand landmarks into one of the Gesture constants.
-        Returns (gesture_str, debug_info).
+        Uses palm-scale-invariant thresholds so detection works both close and far from webcam.
         """
         if not landmarks or len(landmarks) < 21:
             return Gesture.NONE, {"valid": False}
+
+        wrist = landmarks[0]
+        middle_mcp = landmarks[9]
+        palm_size = max(self._dist(wrist, middle_mcp), 0.05)
 
         index_up = self._is_finger_extended(landmarks, 8, 7, 6, 5)
         middle_up = self._is_finger_extended(landmarks, 12, 11, 10, 9)
@@ -130,46 +134,23 @@ class GestureDetector:
         ring_folded = self._is_finger_curled(landmarks, 16, 15, 14, 13)
         pinky_folded = self._is_finger_curled(landmarks, 20, 19, 18, 17)
 
-        thumb_tip = landmarks[4]
-        thumb_mcp = landmarks[2]
-        middle_mcp = landmarks[9]
-        index_pip = landmarks[6]
-
-        thumb_folded = (
-            (self._dist(thumb_tip, middle_mcp) < self._dist(thumb_mcp, middle_mcp) * 1.40)
-            or (thumb_tip.y > index_pip.y)
-        )
-
-        # Clearance checks prevent borderline bent fingers from misclassifying
+        # Scale-invariant vertical clearance relative to palm size
+        clearance = 0.22 * palm_size
         two_fingers_clearance = (
-            landmarks[8].y < landmarks[16].y - 0.06
-            and landmarks[12].y < landmarks[16].y - 0.06
-            and landmarks[8].y < landmarks[20].y - 0.06
-            and landmarks[12].y < landmarks[20].y - 0.06
+            landmarks[8].y < landmarks[16].y - clearance
+            and landmarks[12].y < landmarks[16].y - clearance
+            and landmarks[8].y < landmarks[20].y - clearance
+            and landmarks[12].y < landmarks[20].y - clearance
         )
         one_finger_clearance = (
-            landmarks[8].y < landmarks[12].y - 0.06
-            and landmarks[8].y < landmarks[16].y - 0.06
-            and landmarks[8].y < landmarks[20].y - 0.06
+            landmarks[8].y < landmarks[12].y - clearance
+            and landmarks[8].y < landmarks[16].y - clearance
+            and landmarks[8].y < landmarks[20].y - clearance
         )
 
-        if (
-            index_up
-            and middle_up
-            and ring_folded
-            and pinky_folded
-            and thumb_folded
-            and two_fingers_clearance
-        ):
+        if index_up and middle_up and ring_folded and pinky_folded and two_fingers_clearance:
             gesture = Gesture.TWO_FINGERS
-        elif (
-            index_up
-            and middle_folded
-            and ring_folded
-            and pinky_folded
-            and thumb_folded
-            and one_finger_clearance
-        ):
+        elif index_up and middle_folded and ring_folded and pinky_folded and one_finger_clearance:
             gesture = Gesture.ONE_FINGER
         elif index_up and middle_up and ring_up and pinky_up:
             gesture = Gesture.OPEN_PALM
@@ -186,15 +167,12 @@ class GestureDetector:
             "pinky_up": pinky_up,
             "ring_folded": ring_folded,
             "pinky_folded": pinky_folded,
-            "thumb_folded": thumb_folded,
             "is_valid": gesture == Gesture.TWO_FINGERS,
         }
         return gesture, debug_info
 
     def evaluate_hand(self, landmarks):
-        """
-        Backward-compatible helper returning (is_two_fingers, debug_info).
-        """
+        """Backward-compatible helper returning (is_two_fingers, debug_info)."""
         gesture, info = self.classify_hand(landmarks)
         return gesture == Gesture.TWO_FINGERS, info
 
@@ -209,6 +187,7 @@ class GestureDetector:
         if frame is None or not hasattr(frame, "shape") or len(frame.shape) != 3 or frame.size == 0:
             self._last_raw_gesture = Gesture.NONE
             self._streak = 0
+            self.hand_present = False
             return Gesture.NONE, Gesture.NONE, None
 
         # Only mirror-flip when rendering a visual preview; geometric checks are flip-invariant
@@ -221,14 +200,16 @@ class GestureDetector:
         annotated_frame = working_frame if draw_preview else None
 
         if results.multi_hand_landmarks:
+            self.hand_present = True
             hand_landmarks = results.multi_hand_landmarks[0]
             if draw_preview and annotated_frame is not None:
                 self.mp_draw.draw_landmarks(
                     annotated_frame, hand_landmarks, self.mp_hands.HAND_CONNECTIONS
                 )
             raw_gesture, _ = self.classify_hand(hand_landmarks.landmark)
+        else:
+            self.hand_present = False
 
-        # Streak debouncing (instant reset on NONE or gesture change)
         if raw_gesture in self.CONFIRM_FRAMES:
             if raw_gesture == self._last_raw_gesture:
                 self._streak += 1
@@ -246,9 +227,7 @@ class GestureDetector:
         return confirmed_gesture, raw_gesture, annotated_frame
 
     def process_frame(self, frame, draw_preview=False):
-        """
-        Legacy helper: returns (should_scroll_down, annotated_frame).
-        """
+        """Legacy helper: returns (should_scroll_down, annotated_frame)."""
         confirmed, _, annotated_frame = self.detect_gesture(frame, draw_preview=draw_preview)
         return confirmed == Gesture.TWO_FINGERS, annotated_frame
 

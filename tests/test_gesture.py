@@ -48,17 +48,28 @@ class TestGestureDetector(unittest.TestCase):
         self._straighten_finger(hand, 8, 7, 6, 5, 0.45)
         self._straighten_finger(hand, 12, 11, 10, 9, 0.55)
         hand[12] = MockLandmark(0.55, 0.18)
-        hand[4] = MockLandmark(0.52, 0.62)
 
         gesture, _ = self.detector.classify_hand(hand)
         is_peace, _ = self.detector.evaluate_hand(hand)
         self.assertEqual(gesture, Gesture.TWO_FINGERS)
         self.assertTrue(is_peace, "Strict 2-finger sign must trigger scroll")
 
+    def test_far_distance_small_hand_triggers(self):
+        """Scale-invariant check: sitting far from webcam (~3x smaller hand) still detects 2 fingers."""
+        hand = self._build_fist_landmarks()
+        self._straighten_finger(hand, 8, 7, 6, 5, 0.45)
+        self._straighten_finger(hand, 12, 11, 10, 9, 0.55)
+        # Scale all points down to 30% size around (0.5, 0.5)
+        small_hand = [
+            MockLandmark(0.5 + (p.x - 0.5) * 0.30, 0.5 + (p.y - 0.5) * 0.30, p.z)
+            for p in hand
+        ]
+        gesture, _ = self.detector.classify_hand(small_hand)
+        self.assertEqual(gesture, Gesture.TWO_FINGERS)
+
     def test_one_finger_classified_for_back_scroll(self):
         hand = self._build_fist_landmarks()
         self._straighten_finger(hand, 8, 7, 6, 5, 0.45)
-        hand[4] = MockLandmark(0.52, 0.62)
 
         gesture, _ = self.detector.classify_hand(hand)
         is_peace, _ = self.detector.evaluate_hand(hand)
@@ -81,7 +92,6 @@ class TestGestureDetector(unittest.TestCase):
         hand = self._build_fist_landmarks()
         self._straighten_finger(hand, 8, 7, 6, 5, 0.42)
         self._straighten_finger(hand, 12, 11, 10, 9, 0.52)
-        hand[4] = MockLandmark(0.50, 0.62)
 
         mirrored = [MockLandmark(1.0 - pt.x, pt.y, pt.z) for pt in hand]
         g1, _ = self.detector.classify_hand(hand)
