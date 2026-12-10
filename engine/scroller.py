@@ -1,17 +1,15 @@
 """
 Ultra-Smooth & Slow Auto-Scroller Controller with Toggle/Hold Modes and Back-Scroll.
-Uses native Win32 mouse_event(MOUSEEVENTF_WHEEL) on Windows for reliable, zero-overhead
-scrolling across browsers, Electron apps (ChatGPT), PDFs, and multi-monitor setups.
+Sends gentle, micro-step scroll pulses tailored for comfortable reading.
 """
 
-import ctypes
-import os
 import time
 import pyautogui
 
 from engine.gesture_detector import Gesture
 
-MOUSEEVENTF_WHEEL = 0x0800
+# Set minimal internal pause in pyautogui for fluid action
+pyautogui.PAUSE = 0.005
 
 
 class ScrollAction:
@@ -26,29 +24,27 @@ class ScrollMode:
 
 
 class ScreenScroller:
-    # Windows WHEEL_DELTA = 120 per standard mouse wheel click.
-    # Fractional deltas (-20 to -60) give smooth line-by-line motion without falling
-    # below browser smooth-scroll deadzones.
+    # Presets configured for reading comfort (negative values scroll down, positive scroll up)
     SPEED_CONFIGS = {
         "Ultra Slow (Reading Speed - Recommended)": {
-            "amount": -20,
-            "up_amount": 30,
-            "interval": 0.22,
+            "amount": -3,
+            "up_amount": 5,
+            "interval": 0.08,
         },
         "Slow (Comfortable Reading)": {
-            "amount": -24,
-            "up_amount": 36,
-            "interval": 0.14,
+            "amount": -6,
+            "up_amount": 9,
+            "interval": 0.06,
         },
         "Normal (Glide)": {
-            "amount": -36,
-            "up_amount": 48,
-            "interval": 0.09,
+            "amount": -15,
+            "up_amount": 20,
+            "interval": 0.05,
         },
         "Fast": {
-            "amount": -60,
-            "up_amount": 72,
-            "interval": 0.06,
+            "amount": -35,
+            "up_amount": 42,
+            "interval": 0.04,
         },
     }
 
@@ -63,6 +59,7 @@ class ScreenScroller:
         self.scroll_interval = cfg["interval"]
         self.is_enabled = True
         self.last_scroll_time = 0.0
+        self.failsafe_triggered = False
 
     def set_speed(self, preset_name):
         if preset_name in self.SPEED_CONFIGS:
@@ -74,16 +71,9 @@ class ScreenScroller:
 
     def toggle(self):
         self.is_enabled = not self.is_enabled
+        if self.is_enabled:
+            self.failsafe_triggered = False
         return self.is_enabled
-
-    def _emit_wheel(self, delta):
-        """Sends a native wheel delta event (negative = down, positive = up)."""
-        if os.name == "nt":
-            ctypes.windll.user32.mouse_event(
-                MOUSEEVENTF_WHEEL, 0, 0, ctypes.c_int32(int(delta)), 0
-            )
-        else:
-            pyautogui.scroll(int(delta))
 
     def trigger_scroll(self, direction=-1):
         """
@@ -100,9 +90,14 @@ class ScreenScroller:
 
         delta = self.up_amount if direction > 0 else self.scroll_amount
         try:
-            self._emit_wheel(delta)
+            pyautogui.scroll(delta)
             self.last_scroll_time = now
             return True
+        except pyautogui.FailSafeException:
+            # User moved cursor to screen corner as an emergency stop
+            self.is_enabled = False
+            self.failsafe_triggered = True
+            return False
         except (OSError, PermissionError):
             return False
 
@@ -116,11 +111,9 @@ class ScrollController:
         self,
         mode=ScrollMode.TOGGLE,
         toggle_cooldown=1.0,
-        drop_grace_period=0.6,
     ):
         self.mode = mode
         self.toggle_cooldown = toggle_cooldown
-        self.drop_grace_period = drop_grace_period
         self.latched_down = False
         self._peace_released = True
         self._last_toggle_time = -10.0
@@ -160,15 +153,10 @@ class ScrollController:
             self.latched_down = False
             return ScrollAction.UP
 
-        # 2. Explicit Stop (Open Palm always stops; Closed Fist stops after drop grace period)
+        # 2. Explicit Stop (Only Open Palm stops latched auto-scroll; closed fist is ignored)
         if confirmed_gesture == Gesture.OPEN_PALM:
             self.latched_down = False
             return ScrollAction.IDLE
-
-        if confirmed_gesture == Gesture.CLOSED_FIST:
-            if (now - self._last_toggle_time) >= self.drop_grace_period:
-                self.latched_down = False
-            return ScrollAction.DOWN if self.latched_down else ScrollAction.IDLE
 
         # 3. Toggle Down-Scroll (2 Fingers edge-triggered with cooldown)
         if confirmed_gesture == Gesture.TWO_FINGERS:

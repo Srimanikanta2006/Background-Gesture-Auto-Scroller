@@ -74,7 +74,7 @@ No need to keep holding your hand in the air!
 | **✌ Peace Sign** *(flash once)* | **Index + Middle fingers extended up** | **Starts / Toggles Auto-Scroll Down** *(you can drop your hand!)* |
 | **☝ 1 Finger** *(hold)* | **Index finger only extended up** | **Back-Scroll Up** while held *(pauses down-scroll when released)* |
 | **🖐 Open Palm** | All 4–5 fingers extended | **Instant Stop (Idle)** |
-| **✊ Closed Fist** | All fingers curled inward | **Stop (Idle)** |
+| **✊ Closed Fist** | All fingers curled inward | **Ignored** *(never stops auto-scroll or triggers scroll)* |
 
 ### Hold Mode *(Switchable via System Tray)*
 Prefer scrolling only while your hand is raised? Switch to **Hold Mode** from the tray menu:
@@ -141,7 +141,7 @@ Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.pyw*'
 * **100% Offline**: All computer vision runs locally on your CPU using Google MediaPipe.
 * **Zero Telemetry**: No camera frames, images, or metrics are ever saved to disk or transmitted over the internet.
 * **Single-Instance Mutex**: Uses native Windows `CreateMutexW` to prevent duplicate background instances from competing for your webcam.
-* **Adaptive Low-Load Polling**: Drops webcam checks to ~5.5 FPS when no hand is in frame and releases the camera completely when paused.
+* **PyAutoGUI Fail-Safe**: Moving your mouse cursor forcefully to any corner of your monitor instantly stops mouse events.
 
 ---
 
