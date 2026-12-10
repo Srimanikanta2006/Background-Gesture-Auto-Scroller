@@ -29,7 +29,7 @@ def test_camera():
     print("[+] Camera connected!")
     print("[*] 2 Fingers (Peace)  -> Scroll DOWN (Toggle ON/OFF in Toggle mode)")
     print("[*] 1 Finger (Index)   -> Back-Scroll UP while held")
-    print("[*] Open Palm          -> Stop auto-scrolling (Closed fist is ignored in Toggle mode)")
+    print("[*] Open Palm          -> Stop auto-scrolling")
     print("[*] Press 'M' to switch Toggle/Hold mode, 'Q' to quit.")
 
     try:

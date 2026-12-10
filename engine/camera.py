@@ -48,12 +48,9 @@ def draw_status_overlay(frame, raw_gesture, action, mode):
     elif raw_gesture == Gesture.OPEN_PALM:
         label = f"[{mode.upper()}] Open Palm -> STOPPED"
         color = (0, 165, 255)
-    elif raw_gesture == Gesture.CLOSED_FIST:
-        label = f"[{mode.upper()}] Closed Fist -> IDLE"
-        color = (148, 163, 184)
     elif raw_gesture == Gesture.OTHER:
-        label = f"[{mode.upper()}] Adjust Hand -> IDLE"
-        color = (0, 165, 255)
+        label = f"[{mode.upper()}] Idle / Waiting"
+        color = (148, 163, 184)
     else:
         label = f"[{mode.upper()}] No Hand -> IDLE"
         color = (180, 180, 180)

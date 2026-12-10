@@ -36,12 +36,12 @@ class TestGestureDetector(unittest.TestCase):
         hand[dip] = MockLandmark(x, 0.35)
         hand[tip] = MockLandmark(x, 0.20)
 
-    def test_closed_palm_classified_as_fist(self):
-        fist = self._build_fist_landmarks()
-        gesture, _ = self.detector.classify_hand(fist)
-        is_peace, _ = self.detector.evaluate_hand(fist)
-        self.assertEqual(gesture, Gesture.CLOSED_FIST)
-        self.assertFalse(is_peace, "Closed palm / fist must not trigger scroll")
+    def test_closed_palm_does_not_trigger(self):
+        closed_hand = self._build_fist_landmarks()
+        gesture, _ = self.detector.classify_hand(closed_hand)
+        is_peace, _ = self.detector.evaluate_hand(closed_hand)
+        self.assertEqual(gesture, Gesture.OTHER)
+        self.assertFalse(is_peace, "Closed hand must not trigger scroll")
 
     def test_exact_two_fingers_triggers(self):
         hand = self._build_fist_landmarks()

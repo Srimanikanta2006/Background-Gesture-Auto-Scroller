@@ -8,7 +8,7 @@ Designed specifically for reading long responses on **ChatGPT**, blog posts, tec
   <img src="assets/demo.gif" alt="Background Gesture Auto-Scroller Demo Walkthrough" width="100%" style="border-radius: 8px;" />
 </p>
 <p align="center">
-  <em>⚡ <b>Live Commercial Demo:</b> ✌ Raise 2 fingers to smoothly auto-scroll line-by-line &bull; ✊ Close your palm into a fist to stop instantly.</em><br>
+  <em>⚡ <b>Live Commercial Demo:</b> ✌ Raise 2 fingers to smoothly auto-scroll &bull; 🖐 Open palm to stop.</em><br>
   <em>(Also available as <a href="assets/demo.mp4">High-Resolution MP4 Video</a>)</em>
 </p>
 
@@ -74,15 +74,14 @@ No need to keep holding your hand in the air!
 | **✌ Peace Sign** *(flash once)* | **Index + Middle fingers extended up** | **Starts / Toggles Auto-Scroll Down** *(you can drop your hand!)* |
 | **☝ 1 Finger** *(hold)* | **Index finger only extended up** | **Back-Scroll Up** while held *(pauses down-scroll when released)* |
 | **🖐 Open Palm** | All 4–5 fingers extended | **Instant Stop (Idle)** |
-| **✊ Closed Fist** | All fingers curled inward | **Ignored** *(never stops auto-scroll or triggers scroll)* |
 
 ### Hold Mode *(Switchable via System Tray)*
 Prefer scrolling only while your hand is raised? Switch to **Hold Mode** from the tray menu:
 - **✌ 2 Fingers held** $\rightarrow$ Scroll Down
 - **☝ 1 Finger held** $\rightarrow$ Back-Scroll Up
-- **✊ Fist / 🖐 Open Palm / Hand Down** $\rightarrow$ Instant Stop
+- **🖐 Open Palm / Hand Down** $\rightarrow$ Instant Stop
 
-> **Palm Safety Feature**: Closed palms or loose fists will **never** trigger scrolling. The engine calculates bone elongation ratios and requires exact finger alignment before sending any scroll pulse.
+> **Palm Safety Feature**: Relaxed or closed hands will **never** trigger scrolling. The engine calculates bone elongation ratios and requires exact finger alignment before sending any scroll pulse.
 
 ---
 
@@ -111,7 +110,7 @@ Test your webcam lighting and verify gesture detection with live diagnostic bann
 ```powershell
 .\.venv\Scripts\python.exe test_camera.py
 ```
-* Shows `2 Fingers -> SCROLLING DOWN`, `1 Finger -> BACK-SCROLL UP`, or `Open Palm / Closed Fist -> IDLE`.
+* Shows `2 Fingers -> SCROLLING DOWN`, `1 Finger -> BACK-SCROLL UP`, or `Open Palm -> STOPPED`.
 * Press **`m`** to switch between Toggle and Hold modes, and **`q`** to close the preview window.
 
 ### 2. Run Automated Unit Tests

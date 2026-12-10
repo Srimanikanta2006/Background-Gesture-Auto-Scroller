@@ -1,11 +1,10 @@
 """
 High-Precision, Low-Latency Gesture Detector using Google MediaPipe Hands.
 
-Detects four distinct, scale-invariant hand states:
+Detects three distinct, scale-invariant hand states:
 - TWO_FINGERS: Index & Middle extended up; Ring & Pinky folded (Scroll Down / Toggle)
 - ONE_FINGER:  Index extended up; Middle, Ring & Pinky folded (Scroll Back Up)
 - OPEN_PALM:   All 4 main fingers extended (Deliberate Stop)
-- CLOSED_FIST: All 4 main fingers curled into palm (Stop / Idle)
 """
 
 import os
@@ -24,7 +23,6 @@ class Gesture:
     TWO_FINGERS = "TWO_FINGERS"
     ONE_FINGER = "ONE_FINGER"
     OPEN_PALM = "OPEN_PALM"
-    CLOSED_FIST = "CLOSED_FIST"
     OTHER = "OTHER"
 
 
@@ -34,7 +32,6 @@ class GestureDetector:
         Gesture.TWO_FINGERS: 2,
         Gesture.ONE_FINGER: 2,
         Gesture.OPEN_PALM: 2,
-        Gesture.CLOSED_FIST: 3,
     }
 
     def __init__(
@@ -129,7 +126,6 @@ class GestureDetector:
         ring_up = self._is_finger_extended(landmarks, 16, 15, 14, 13)
         pinky_up = self._is_finger_extended(landmarks, 20, 19, 18, 17)
 
-        index_folded = self._is_finger_curled(landmarks, 8, 7, 6, 5)
         middle_folded = self._is_finger_curled(landmarks, 12, 11, 10, 9)
         ring_folded = self._is_finger_curled(landmarks, 16, 15, 14, 13)
         pinky_folded = self._is_finger_curled(landmarks, 20, 19, 18, 17)
@@ -154,8 +150,6 @@ class GestureDetector:
             gesture = Gesture.ONE_FINGER
         elif index_up and middle_up and ring_up and pinky_up:
             gesture = Gesture.OPEN_PALM
-        elif index_folded and middle_folded and ring_folded and pinky_folded:
-            gesture = Gesture.CLOSED_FIST
         else:
             gesture = Gesture.OTHER
 

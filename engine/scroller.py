@@ -218,7 +218,7 @@ class ScrollController:
             self.latched_down = False
             return ScrollAction.UP
 
-        # 2. Explicit Stop (Only Open Palm stops latched auto-scroll; closed fist is ignored)
+        # 2. Explicit Stop (Open Palm stops latched auto-scroll)
         if confirmed_gesture == Gesture.OPEN_PALM:
             self.latched_down = False
             return ScrollAction.IDLE

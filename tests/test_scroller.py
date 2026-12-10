@@ -65,9 +65,9 @@ class TestScrollController(unittest.TestCase):
 
         self.assertEqual(ctrl.update(Gesture.TWO_FINGERS, Gesture.TWO_FINGERS, now=1.0), ScrollAction.DOWN)
         self.assertEqual(ctrl.update(Gesture.NONE, Gesture.NONE, now=1.2), ScrollAction.DOWN)
-        # Closed fist must NOT stop latched scrolling (even long after latching)
-        self.assertEqual(ctrl.update(Gesture.CLOSED_FIST, Gesture.CLOSED_FIST, now=1.3), ScrollAction.DOWN)
-        self.assertEqual(ctrl.update(Gesture.CLOSED_FIST, Gesture.CLOSED_FIST, now=5.0), ScrollAction.DOWN)
+        # Neutral / non-stop hand poses must NOT stop latched scrolling
+        self.assertEqual(ctrl.update(Gesture.OTHER, Gesture.OTHER, now=1.3), ScrollAction.DOWN)
+        self.assertEqual(ctrl.update(Gesture.OTHER, Gesture.OTHER, now=5.0), ScrollAction.DOWN)
         # Only Open Palm stops it
         self.assertEqual(ctrl.update(Gesture.OPEN_PALM, Gesture.OPEN_PALM, now=5.2), ScrollAction.IDLE)
 
@@ -94,7 +94,7 @@ class TestScrollController(unittest.TestCase):
         ctrl = ScrollController(mode=ScrollMode.HOLD)
         self.assertEqual(ctrl.update(Gesture.TWO_FINGERS, now=1.0), ScrollAction.DOWN)
         self.assertEqual(ctrl.update(Gesture.ONE_FINGER, now=1.1), ScrollAction.UP)
-        self.assertEqual(ctrl.update(Gesture.CLOSED_FIST, now=1.2), ScrollAction.IDLE)
+        self.assertEqual(ctrl.update(Gesture.OTHER, now=1.2), ScrollAction.IDLE)
         self.assertEqual(ctrl.update(Gesture.OPEN_PALM, now=1.3), ScrollAction.IDLE)
         self.assertEqual(ctrl.update(Gesture.NONE, now=1.4), ScrollAction.IDLE)
 
