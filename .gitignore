@@ -32,3 +32,15 @@ $RECYCLE.BIN/
 *.log
 .pid
 
+# Local Agent / GSD Workspace Scaffolding
+.agent/
+.agents/
+.gemini/
+.gsd/
+GSD-STYLE.md
+PROJECT_RULES.md
+VERSION
+adapters/
+model_capabilities.yaml
+scripts/
+
