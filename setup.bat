@@ -26,7 +26,7 @@ if not exist ".venv" (
 
 echo [*] Installing required libraries...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip --quiet
-".venv\Scripts\pip.exe" install -r requirements.txt
+".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Package installation failed.
     pause
