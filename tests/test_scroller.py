@@ -11,10 +11,11 @@ class TestScreenScroller(unittest.TestCase):
 
     def test_default_configuration(self):
         self.assertIn("Ultra Slow", self.scroller.current_preset)
-        # Must be negative and large enough (>= 15) to avoid browser wheel deadzones
-        self.assertLessEqual(self.scroller.scroll_amount, -15)
-        self.assertGreaterEqual(self.scroller.up_amount, 15)
-        self.assertGreater(self.scroller.scroll_interval, 0.1)
+        # Small micro-steps at tight interval give smooth, non-choppy scrolling
+        self.assertLess(self.scroller.scroll_amount, 0)
+        self.assertGreater(self.scroller.up_amount, 0)
+        self.assertGreater(self.scroller.scroll_interval, 0.04)
+        self.assertLessEqual(self.scroller.scroll_interval, 0.10)
         self.assertTrue(self.scroller.is_enabled)
 
     def test_speed_switching(self):

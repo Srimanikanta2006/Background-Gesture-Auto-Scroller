@@ -26,29 +26,27 @@ class ScrollMode:
 
 
 class ScreenScroller:
-    # Windows WHEEL_DELTA = 120 per standard mouse wheel click.
-    # Fractional deltas (-20 to -60) give smooth line-by-line motion without falling
-    # below browser smooth-scroll deadzones.
+    # Presets configured for silky-smooth reading (small micro-pulses at high cadence)
     SPEED_CONFIGS = {
         "Ultra Slow (Reading Speed - Recommended)": {
-            "amount": -20,
-            "up_amount": 30,
-            "interval": 0.22,
+            "amount": -3,
+            "up_amount": 5,
+            "interval": 0.08,
         },
         "Slow (Comfortable Reading)": {
-            "amount": -24,
-            "up_amount": 36,
-            "interval": 0.14,
+            "amount": -6,
+            "up_amount": 9,
+            "interval": 0.06,
         },
         "Normal (Glide)": {
-            "amount": -36,
-            "up_amount": 48,
-            "interval": 0.09,
+            "amount": -15,
+            "up_amount": 20,
+            "interval": 0.05,
         },
         "Fast": {
-            "amount": -60,
-            "up_amount": 72,
-            "interval": 0.06,
+            "amount": -35,
+            "up_amount": 42,
+            "interval": 0.04,
         },
     }
 

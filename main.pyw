@@ -144,7 +144,7 @@ class BackgroundGestureApp:
 
             direction = -1 if action == ScrollAction.DOWN else 1
             self.scroller.trigger_scroll(direction=direction)
-            time.sleep(0.02)
+            time.sleep(0.01)
 
     def camera_loop(self):
         """Background worker with adaptive idle polling for low background CPU load."""
