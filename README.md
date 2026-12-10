@@ -141,7 +141,7 @@ Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.pyw*'
 * **100% Offline**: All computer vision runs locally on your CPU using Google MediaPipe.
 * **Zero Telemetry**: No camera frames, images, or metrics are ever saved to disk or transmitted over the internet.
 * **Single-Instance Mutex**: Uses native Windows `CreateMutexW` to prevent duplicate background instances from competing for your webcam.
-* **PyAutoGUI Fail-Safe**: Moving your mouse cursor forcefully to any corner of your monitor instantly stops mouse events.
+* **Adaptive Low-Load Polling**: Drops webcam checks to ~5.5 FPS when no hand is in frame and releases the camera completely when paused.
 
 ---
 
