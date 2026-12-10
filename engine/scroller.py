@@ -1,15 +1,17 @@
 """
 Ultra-Smooth & Slow Auto-Scroller Controller with Toggle/Hold Modes and Back-Scroll.
-Sends gentle, micro-step scroll pulses tailored for comfortable reading.
+Uses native Win32 mouse_event(MOUSEEVENTF_WHEEL) on Windows for reliable, zero-overhead
+scrolling across browsers, Electron apps (ChatGPT), PDFs, and multi-monitor setups.
 """
 
+import ctypes
+import os
 import time
 import pyautogui
 
 from engine.gesture_detector import Gesture
 
-# Set minimal internal pause in pyautogui for fluid action
-pyautogui.PAUSE = 0.005
+MOUSEEVENTF_WHEEL = 0x0800
 
 
 class ScrollAction:
@@ -24,27 +26,29 @@ class ScrollMode:
 
 
 class ScreenScroller:
-    # Presets configured for reading comfort (negative values scroll down, positive scroll up)
+    # Windows WHEEL_DELTA = 120 per standard mouse wheel click.
+    # Fractional deltas (-20 to -60) give smooth line-by-line motion without falling
+    # below browser smooth-scroll deadzones.
     SPEED_CONFIGS = {
         "Ultra Slow (Reading Speed - Recommended)": {
-            "amount": -3,
-            "up_amount": 5,
-            "interval": 0.08,
+            "amount": -20,
+            "up_amount": 30,
+            "interval": 0.22,
         },
         "Slow (Comfortable Reading)": {
-            "amount": -6,
-            "up_amount": 9,
-            "interval": 0.06,
+            "amount": -24,
+            "up_amount": 36,
+            "interval": 0.14,
         },
         "Normal (Glide)": {
-            "amount": -15,
-            "up_amount": 20,
-            "interval": 0.05,
+            "amount": -36,
+            "up_amount": 48,
+            "interval": 0.09,
         },
         "Fast": {
-            "amount": -35,
-            "up_amount": 42,
-            "interval": 0.04,
+            "amount": -60,
+            "up_amount": 72,
+            "interval": 0.06,
         },
     }
 
@@ -59,7 +63,6 @@ class ScreenScroller:
         self.scroll_interval = cfg["interval"]
         self.is_enabled = True
         self.last_scroll_time = 0.0
-        self.failsafe_triggered = False
 
     def set_speed(self, preset_name):
         if preset_name in self.SPEED_CONFIGS:
@@ -71,9 +74,16 @@ class ScreenScroller:
 
     def toggle(self):
         self.is_enabled = not self.is_enabled
-        if self.is_enabled:
-            self.failsafe_triggered = False
         return self.is_enabled
+
+    def _emit_wheel(self, delta):
+        """Sends a native wheel delta event (negative = down, positive = up)."""
+        if os.name == "nt":
+            ctypes.windll.user32.mouse_event(
+                MOUSEEVENTF_WHEEL, 0, 0, ctypes.c_int32(int(delta)), 0
+            )
+        else:
+            pyautogui.scroll(int(delta))
 
     def trigger_scroll(self, direction=-1):
         """
@@ -90,14 +100,9 @@ class ScreenScroller:
 
         delta = self.up_amount if direction > 0 else self.scroll_amount
         try:
-            pyautogui.scroll(delta)
+            self._emit_wheel(delta)
             self.last_scroll_time = now
             return True
-        except pyautogui.FailSafeException:
-            # User moved cursor to screen corner as an emergency stop
-            self.is_enabled = False
-            self.failsafe_triggered = True
-            return False
         except (OSError, PermissionError):
             return False
 
