@@ -28,28 +28,41 @@ ACTIVE_FRAME_PERIOD = 1.0 / 25.0
 IDLE_POLL_SLEEP = 0.18  # ~5.5 FPS when no hand is present -> minimal CPU load
 HAND_ACTIVE_WINDOW = 1.5  # Stay in fast tracking mode for 1.5s after hand leaves
 
+if os.name == "nt":
+    from ctypes import wintypes
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    _kernel32.CreateMutexW.restype = wintypes.HANDLE
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+else:
+    _kernel32 = None
+
 
 def acquire_single_instance_mutex():
     """
     Ensures only a single instance of Gesture Scroller runs at any time.
-    Uses native Windows named mutex.
+    Uses native Windows named mutex with proper 64-bit HANDLE typing.
     """
+    if _kernel32 is None:
+        return None
+
     mutex_name = "Local\\BackgroundGestureScrollerSingleInstanceMutex"
-    kernel32 = ctypes.windll.kernel32
-    mutex = kernel32.CreateMutexW(None, False, mutex_name)
-    last_error = kernel32.GetLastError()
+    mutex = _kernel32.CreateMutexW(None, False, mutex_name)
+    last_error = ctypes.get_last_error()
     error_already_exists = 183
     if last_error == error_already_exists:
         if mutex:
-            kernel32.CloseHandle(mutex)
+            _kernel32.CloseHandle(mutex)
         sys.exit(0)
     return mutex
 
 
 def release_mutex(mutex_handle):
-    if mutex_handle:
+    if mutex_handle and _kernel32 is not None:
         try:
-            ctypes.windll.kernel32.CloseHandle(mutex_handle)
+            _kernel32.CloseHandle(mutex_handle)
         except Exception:
             pass
 
@@ -57,6 +70,7 @@ def release_mutex(mutex_handle):
 class BackgroundGestureApp:
     def __init__(self, mutex_handle=None):
         self._lock = threading.Lock()
+        self._cleanup_lock = threading.Lock()
         self._scroll_wake = threading.Event()
         self.mutex_handle = mutex_handle
 
@@ -70,6 +84,7 @@ class BackgroundGestureApp:
         self.current_action = ScrollAction.IDLE
         self._preview_window_open = False
         self._last_icon_state = None
+        self._detector_closed = False
 
         self.cap = None
         self.tray_icon = None
@@ -130,6 +145,14 @@ class BackgroundGestureApp:
                 pass
             self.cap = None
 
+    def _close_detector(self):
+        if not self._detector_closed:
+            try:
+                self.detector.close()
+            except Exception:
+                pass
+            self._detector_closed = True
+
     def scroll_loop(self):
         """Dedicated low-overhead scroll ticker decoupled from webcam frame rate."""
         while self.running:
@@ -144,6 +167,15 @@ class BackgroundGestureApp:
 
             direction = -1 if action == ScrollAction.DOWN else 1
             self.scroller.trigger_scroll(direction=direction)
+
+            if self.scroller.failsafe_triggered:
+                with self._lock:
+                    self.is_active = False
+                    self.current_action = ScrollAction.IDLE
+                    self.controller.reset()
+                self._sync_tray_icon(active=False, scrolling=False)
+                continue
+
             time.sleep(0.01)
 
     def camera_loop(self):
@@ -151,93 +183,115 @@ class BackgroundGestureApp:
         camera_failures = 0
         last_hand_seen = 0.0
 
-        while self.running:
-            loop_start = time.monotonic()
+        try:
+            while self.running:
+                loop_start = time.monotonic()
 
-            with self._lock:
-                active = self.is_active
-                want_preview = self.show_preview
+                with self._lock:
+                    active = self.is_active
+                    want_preview = self.show_preview
 
-            if not active:
-                self._close_preview_window()
-                self._release_camera()  # Free camera & LED completely while paused!
-                time.sleep(0.25)
-                continue
+                if not active:
+                    self._close_preview_window()
+                    self._release_camera()  # Free camera & LED completely while paused!
+                    time.sleep(0.25)
+                    continue
 
-            if self.cap is None or not self.cap.isOpened():
-                self.cap = open_fast_camera(0, width=640, height=480, fps=30)
-                if not self.cap.isOpened():
-                    self._release_camera()
+                if self.cap is None or not self.cap.isOpened():
+                    self.cap = open_fast_camera(0, width=640, height=480, fps=30)
+                    if not self.cap.isOpened():
+                        self._release_camera()
+                        camera_failures += 1
+                        time.sleep(min(2.0, 0.5 * camera_failures))
+                        continue
+                    camera_failures = 0
+
+                success, frame = self.cap.read()
+                if not success or frame is None:
                     camera_failures += 1
-                    time.sleep(min(2.0, 0.5 * camera_failures))
+                    if camera_failures > 5:
+                        self._release_camera()
+                    time.sleep(0.05)
                     continue
                 camera_failures = 0
 
-            success, frame = self.cap.read()
-            if not success or frame is None:
-                camera_failures += 1
-                if camera_failures > 5:
-                    self._release_camera()
-                time.sleep(0.05)
-                continue
-            camera_failures = 0
-
-            confirmed, raw, annotated_frame = self.detector.detect_gesture(
-                frame, draw_preview=want_preview
-            )
-
-            now = time.monotonic()
-            if self.detector.hand_present:
-                last_hand_seen = now
-
-            with self._lock:
-                action = self.controller.update(confirmed, raw, now=now)
-                self.current_action = action
-                current_mode = self.controller.mode
-
-            if action != ScrollAction.IDLE:
-                self._scroll_wake.set()
-
-            self._sync_tray_icon(active=True, scrolling=(action != ScrollAction.IDLE))
-
-            # All OpenCV HighGUI window operations stay strictly on this worker thread
-            if want_preview and annotated_frame is not None:
-                draw_status_overlay(annotated_frame, raw, action, current_mode)
-                cv2.putText(
-                    annotated_frame,
-                    "Press 'Q' to close test view",
-                    (20, 460),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.6,
-                    (200, 200, 200),
-                    1,
+                confirmed, raw, annotated_frame = self.detector.detect_gesture(
+                    frame, draw_preview=want_preview
                 )
-                cv2.imshow(PREVIEW_WINDOW_NAME, annotated_frame)
-                self._preview_window_open = True
-                key = cv2.waitKey(1) & 0xFF
-                if key == ord("q") or cv2.getWindowProperty(PREVIEW_WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
-                    with self._lock:
-                        self.show_preview = False
+
+                now = time.monotonic()
+                if self.detector.hand_present:
+                    last_hand_seen = now
+
+                with self._lock:
+                    if not self.is_active:
+                        continue
+                    action = self.controller.update(confirmed, raw, now=now)
+                    self.current_action = action
+                    current_mode = self.controller.mode
+
+                if action != ScrollAction.IDLE:
+                    self._scroll_wake.set()
+
+                self._sync_tray_icon(active=True, scrolling=(action != ScrollAction.IDLE))
+
+                # All OpenCV HighGUI window operations stay strictly on this worker thread
+                if want_preview and annotated_frame is not None:
+                    draw_status_overlay(annotated_frame, raw, action, current_mode)
+                    cv2.putText(
+                        annotated_frame,
+                        "Press 'Q' to close test view",
+                        (20, 460),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (200, 200, 200),
+                        1,
+                    )
+                    cv2.imshow(PREVIEW_WINDOW_NAME, annotated_frame)
+                    self._preview_window_open = True
+                    key = cv2.waitKey(1) & 0xFF
+                    if key == ord("q") or cv2.getWindowProperty(PREVIEW_WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
+                        with self._lock:
+                            self.show_preview = False
+                        self._close_preview_window()
+                elif self._preview_window_open:
                     self._close_preview_window()
-            elif self._preview_window_open:
-                self._close_preview_window()
 
-            # Adaptive power saving: poll slowly when no hand is visible, fast when active
-            if want_preview or (now - last_hand_seen) <= HAND_ACTIVE_WINDOW:
-                elapsed = time.monotonic() - loop_start
-                remaining = ACTIVE_FRAME_PERIOD - elapsed
-                if remaining > 0.001:
-                    time.sleep(remaining)
-            else:
-                time.sleep(IDLE_POLL_SLEEP)
+                # Adaptive power saving: poll slowly when no hand is visible, fast when active
+                if want_preview or (now - last_hand_seen) <= HAND_ACTIVE_WINDOW:
+                    elapsed = time.monotonic() - loop_start
+                    remaining = ACTIVE_FRAME_PERIOD - elapsed
+                    if remaining > 0.001:
+                        time.sleep(remaining)
+                else:
+                    time.sleep(IDLE_POLL_SLEEP)
+        finally:
+            self._close_preview_window()
+            self._release_camera()
+            self._close_detector()
 
-        self._close_preview_window()
-        self._release_camera()
+    def _get_active(self):
+        with self._lock:
+            return self.is_active
+
+    def _get_mode(self):
+        with self._lock:
+            return self.controller.mode
+
+    def _get_preset(self):
+        with self._lock:
+            return self.scroller.current_preset
+
+    def _get_preview(self):
+        with self._lock:
+            return self.show_preview
 
     def toggle_active(self, icon, item):
         with self._lock:
             self.is_active = not self.is_active
             self.scroller.is_enabled = self.is_active
+            if self.is_active:
+                self.scroller.failsafe_triggered = False
             self.controller.reset()
             self.current_action = ScrollAction.IDLE
             active = self.is_active
@@ -249,7 +303,8 @@ class BackgroundGestureApp:
             with self._lock:
                 self.controller.set_mode(mode)
                 self.current_action = ScrollAction.IDLE
-            self._sync_tray_icon(active=self.is_active, scrolling=False)
+                active = self.is_active
+            self._sync_tray_icon(active=active, scrolling=False)
         return handler
 
     def set_speed(self, speed_name):
@@ -263,20 +318,22 @@ class BackgroundGestureApp:
             self.show_preview = not self.show_preview
 
     def cleanup(self):
-        """Releases camera, detector, OpenCV windows, and mutex handle cleanly."""
-        self.running = False
-        self._scroll_wake.set()
-        self._release_camera()
-        try:
-            self.detector.close()
-        except Exception:
-            pass
-        try:
-            cv2.destroyAllWindows()
-        except Exception:
-            pass
-        release_mutex(self.mutex_handle)
-        self.mutex_handle = None
+        """Releases resources cleanly without racing an active camera thread."""
+        with self._cleanup_lock:
+            self.running = False
+            self._scroll_wake.set()
+
+            cam_running = self.camera_thread is not None and self.camera_thread.is_alive()
+            if not cam_running:
+                self._release_camera()
+                self._close_detector()
+                try:
+                    cv2.destroyAllWindows()
+                except Exception:
+                    pass
+
+            release_mutex(self.mutex_handle)
+            self.mutex_handle = None
 
     def exit_app(self, icon, item):
         self.running = False
@@ -289,13 +346,13 @@ class BackgroundGestureApp:
             pystray.MenuItem(
                 "Toggle Mode (Flash 2 Fingers = Auto-Scroll)",
                 self.set_mode(ScrollMode.TOGGLE),
-                checked=lambda item: self.controller.mode == ScrollMode.TOGGLE,
+                checked=lambda item: self._get_mode() == ScrollMode.TOGGLE,
                 radio=True,
             ),
             pystray.MenuItem(
                 "Hold Mode (Scroll Only While Held)",
                 self.set_mode(ScrollMode.HOLD),
-                checked=lambda item: self.controller.mode == ScrollMode.HOLD,
+                checked=lambda item: self._get_mode() == ScrollMode.HOLD,
                 radio=True,
             ),
         ]
@@ -304,7 +361,7 @@ class BackgroundGestureApp:
             pystray.MenuItem(
                 name,
                 self.set_speed(name),
-                checked=lambda item, n=name: self.scroller.current_preset == n,
+                checked=lambda item, n=name: self._get_preset() == n,
                 radio=True,
             )
             for name in ScreenScroller.SPEED_CONFIGS.keys()
@@ -312,13 +369,13 @@ class BackgroundGestureApp:
 
         return pystray.Menu(
             pystray.MenuItem(
-                lambda text: "Pause Detection" if self.is_active else "Resume Detection",
+                lambda text: "Pause Detection" if self._get_active() else "Resume Detection",
                 self.toggle_active,
             ),
             pystray.MenuItem("Control Mode", pystray.Menu(*mode_items)),
             pystray.MenuItem("Scroll Speed", pystray.Menu(*speed_items)),
             pystray.MenuItem(
-                lambda text: "Hide Camera Test" if self.show_preview else "Show Camera Test (Preview)",
+                lambda text: "Hide Camera Test" if self._get_preview() else "Show Camera Test (Preview)",
                 self.toggle_preview,
             ),
             pystray.Menu.SEPARATOR,

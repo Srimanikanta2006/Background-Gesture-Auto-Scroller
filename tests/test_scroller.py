@@ -34,8 +34,9 @@ class TestScreenScroller(unittest.TestCase):
         self.assertTrue(state2)
         self.assertTrue(self.scroller.is_enabled)
 
+    @patch.object(ScreenScroller, "_is_cursor_in_failsafe_corner", return_value=False)
     @patch.object(ScreenScroller, "_emit_wheel")
-    def test_bidirectional_scroll_and_error_safety(self, mock_emit):
+    def test_bidirectional_scroll_and_error_safety(self, mock_emit, _mock_corner):
         self.scroller.last_scroll_time = -10.0
         self.assertTrue(self.scroller.trigger_scroll(direction=-1))
         mock_emit.assert_called_with(self.scroller.scroll_amount)
@@ -47,6 +48,15 @@ class TestScreenScroller(unittest.TestCase):
         mock_emit.side_effect = OSError("Simulated OS error")
         self.scroller.last_scroll_time = -10.0
         self.assertFalse(self.scroller.trigger_scroll(direction=-1))
+
+    @patch.object(ScreenScroller, "_is_cursor_in_failsafe_corner", return_value=True)
+    @patch.object(ScreenScroller, "_emit_wheel")
+    def test_corner_failsafe_disables_scroller(self, mock_emit, _mock_corner):
+        self.scroller.last_scroll_time = -10.0
+        self.assertFalse(self.scroller.trigger_scroll(direction=-1))
+        self.assertTrue(self.scroller.failsafe_triggered)
+        self.assertFalse(self.scroller.is_enabled)
+        mock_emit.assert_not_called()
 
 
 class TestScrollController(unittest.TestCase):
@@ -87,6 +97,12 @@ class TestScrollController(unittest.TestCase):
         self.assertEqual(ctrl.update(Gesture.CLOSED_FIST, now=1.2), ScrollAction.IDLE)
         self.assertEqual(ctrl.update(Gesture.OPEN_PALM, now=1.3), ScrollAction.IDLE)
         self.assertEqual(ctrl.update(Gesture.NONE, now=1.4), ScrollAction.IDLE)
+
+    def test_max_latch_timeout_stops_unattended_scroll(self):
+        ctrl = ScrollController(mode=ScrollMode.TOGGLE, toggle_cooldown=1.0, max_latch_seconds=60.0)
+        self.assertEqual(ctrl.update(Gesture.TWO_FINGERS, Gesture.TWO_FINGERS, now=10.0), ScrollAction.DOWN)
+        self.assertEqual(ctrl.update(Gesture.NONE, Gesture.NONE, now=40.0), ScrollAction.DOWN)
+        self.assertEqual(ctrl.update(Gesture.NONE, Gesture.NONE, now=70.0), ScrollAction.IDLE)
 
 
 if __name__ == "__main__":

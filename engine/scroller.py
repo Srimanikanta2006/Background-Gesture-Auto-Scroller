@@ -12,6 +12,24 @@ import pyautogui
 from engine.gesture_detector import Gesture
 
 MOUSEEVENTF_WHEEL = 0x0800
+FAILSAFE_CORNER_PX = 2
+
+if os.name == "nt":
+    from ctypes import wintypes
+
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _user32.mouse_event.argtypes = [
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_size_t,
+    ]
+    _user32.mouse_event.restype = None
+    _user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    _user32.GetCursorPos.restype = wintypes.BOOL
+else:
+    _user32 = None
 
 
 class ScrollAction:
@@ -50,7 +68,11 @@ class ScreenScroller:
         },
     }
 
-    def __init__(self, default_preset="Ultra Slow (Reading Speed - Recommended)"):
+    def __init__(
+        self,
+        default_preset="Ultra Slow (Reading Speed - Recommended)",
+        failsafe_enabled=True,
+    ):
         self.current_preset = default_preset
         cfg = self.SPEED_CONFIGS.get(
             default_preset,
@@ -60,6 +82,8 @@ class ScreenScroller:
         self.up_amount = cfg["up_amount"]
         self.scroll_interval = cfg["interval"]
         self.is_enabled = True
+        self.failsafe_enabled = failsafe_enabled
+        self.failsafe_triggered = False
         self.last_scroll_time = 0.0
 
     def set_speed(self, preset_name):
@@ -72,13 +96,32 @@ class ScreenScroller:
 
     def toggle(self):
         self.is_enabled = not self.is_enabled
+        if self.is_enabled:
+            self.failsafe_triggered = False
         return self.is_enabled
+
+    def _is_cursor_in_failsafe_corner(self):
+        """
+        Checks if cursor is parked in the top-left primary monitor corner (0..2, 0..2).
+        Avoids false triggers on secondary monitors with negative/large coordinates.
+        """
+        if not self.failsafe_enabled or _user32 is None:
+            return False
+
+        pt = wintypes.POINT()
+        if _user32.GetCursorPos(ctypes.byref(pt)):
+            return 0 <= pt.x <= FAILSAFE_CORNER_PX and 0 <= pt.y <= FAILSAFE_CORNER_PX
+        return False
 
     def _emit_wheel(self, delta):
         """Sends a native wheel delta event (negative = down, positive = up)."""
-        if os.name == "nt":
-            ctypes.windll.user32.mouse_event(
-                MOUSEEVENTF_WHEEL, 0, 0, ctypes.c_int32(int(delta)), 0
+        if _user32 is not None:
+            _user32.mouse_event(
+                MOUSEEVENTF_WHEEL,
+                0,
+                0,
+                ctypes.c_uint32(ctypes.c_int32(int(delta)).value).value,
+                0,
             )
         else:
             pyautogui.scroll(int(delta))
@@ -92,6 +135,11 @@ class ScreenScroller:
         if not self.is_enabled or direction == 0:
             return False
 
+        if self._is_cursor_in_failsafe_corner():
+            self.is_enabled = False
+            self.failsafe_triggered = True
+            return False
+
         now = time.monotonic()
         if now - self.last_scroll_time < self.scroll_interval:
             return False
@@ -101,6 +149,10 @@ class ScreenScroller:
             self._emit_wheel(delta)
             self.last_scroll_time = now
             return True
+        except pyautogui.FailSafeException:
+            self.is_enabled = False
+            self.failsafe_triggered = True
+            return False
         except (OSError, PermissionError):
             return False
 
@@ -114,9 +166,11 @@ class ScrollController:
         self,
         mode=ScrollMode.TOGGLE,
         toggle_cooldown=1.0,
+        max_latch_seconds=1800.0,
     ):
         self.mode = mode
         self.toggle_cooldown = toggle_cooldown
+        self.max_latch_seconds = max_latch_seconds
         self.latched_down = False
         self._peace_released = True
         self._last_toggle_time = -10.0
@@ -150,6 +204,14 @@ class ScrollController:
         # --- TOGGLE MODE ---
         if raw_gesture != Gesture.TWO_FINGERS:
             self._peace_released = True
+
+        # Unattended safety timeout: auto-stop if latched continuously for max_latch_seconds
+        if (
+            self.latched_down
+            and self.max_latch_seconds is not None
+            and (now - self._last_toggle_time) >= self.max_latch_seconds
+        ):
+            self.latched_down = False
 
         # 1. Explicit Back-Scroll (1 Finger): scrolls up while held and clears down latch
         if confirmed_gesture == Gesture.ONE_FINGER:
