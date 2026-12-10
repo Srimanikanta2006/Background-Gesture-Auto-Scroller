@@ -66,14 +66,23 @@ If you don't want to touch the terminal:
 
 ## 🖐️ Hand Gestures Cheat Sheet
 
+### Toggle Mode *(Default — Hands-Free Reading)*
+No need to keep holding your hand in the air!
+
 | Gesture | How to Hold Your Hand | What Happens |
 |---|---|---|
-| **✌ Peace Sign** | **Index + Middle fingers extended up**, Ring & Pinky curled into palm | **Smooth Auto-Scroll Downwards** |
-| **✊ Closed Fist / Palm** | All fingers curled inward | **Instant Stop (Idle)** |
-| **🖐 Open Palm** | 4 or 5 fingers extended | **Instant Stop (Idle)** |
-| **☝ Pointing** | Only Index finger extended | **Instant Stop (Idle)** |
+| **✌ Peace Sign** *(flash once)* | **Index + Middle fingers extended up** | **Starts / Toggles Auto-Scroll Down** *(you can drop your hand!)* |
+| **☝ 1 Finger** *(hold)* | **Index finger only extended up** | **Back-Scroll Up** while held *(pauses down-scroll when released)* |
+| **🖐 Open Palm** | All 4–5 fingers extended | **Instant Stop (Idle)** |
+| **✊ Closed Fist** | All fingers curled inward | **Stop (Idle)** |
 
-> **Palm Safety Feature**: Closed palms or loose fists will **never** trigger scrolling. The engine calculates bone elongation ratios and requires exact 2-finger alignment before sending any scroll pulse.
+### Hold Mode *(Switchable via System Tray)*
+Prefer scrolling only while your hand is raised? Switch to **Hold Mode** from the tray menu:
+- **✌ 2 Fingers held** $\rightarrow$ Scroll Down
+- **☝ 1 Finger held** $\rightarrow$ Back-Scroll Up
+- **✊ Fist / 🖐 Open Palm / Hand Down** $\rightarrow$ Instant Stop
+
+> **Palm Safety Feature**: Closed palms or loose fists will **never** trigger scrolling. The engine calculates bone elongation ratios and requires exact finger alignment before sending any scroll pulse.
 
 ---
 
@@ -82,11 +91,14 @@ If you don't want to touch the terminal:
 Right-click the circular icon in your Windows Taskbar Tray (near the clock) to access the menu:
 
 * **Pause / Resume Detection**: Temporarily freeze gesture tracking without quitting.
+* **Control Mode**:
+  * `Toggle Mode (Flash 2 Fingers = Auto-Scroll)` *(Default)*
+  * `Hold Mode (Scroll Only While Held)`
 * **Scroll Speed**:
-  * `Ultra Slow (Reading Speed - Recommended)`: Gentle line-by-line reading speed (~3 ticks / pulse).
-  * `Slow (Comfortable Reading)`: Smooth teleprompter speed (~6 ticks / pulse).
-  * `Normal (Glide)`: Faster skimming speed (~15 ticks / pulse).
-  * `Fast`: Quick navigation (~35 ticks / pulse).
+  * `Ultra Slow (Reading Speed - Recommended)`: Gentle line-by-line reading speed.
+  * `Slow (Comfortable Reading)`: Smooth teleprompter speed.
+  * `Normal (Glide)`: Faster skimming speed.
+  * `Fast`: Quick navigation.
 * **Show Camera Test (Preview)**: Opens a live preview window with your hand landmarks drawn. Press `q` to close.
 * **Exit Gesture Scroller**: Cleanly frees your webcam and terminates the background process.
 
@@ -99,14 +111,13 @@ Test your webcam lighting and verify gesture detection with live diagnostic bann
 ```powershell
 .\.venv\Scripts\python.exe test_camera.py
 ```
-* Shows `2 Fingers (Peace) -> SCROLLING` when active.
-* Shows `Closed Palm / Fist -> IDLE` when palm is closed.
-* Press **`q`** to close the preview window.
+* Shows `2 Fingers -> SCROLLING DOWN`, `1 Finger -> BACK-SCROLL UP`, or `Open Palm / Closed Fist -> IDLE`.
+* Press **`m`** to switch between Toggle and Hold modes, and **`q`** to close the preview window.
 
 ### 2. Run Automated Unit Tests
-Run the deterministic geometric test suite (requires no camera, runs in < 0.3s):
+Run the deterministic geometric & state-machine test suite (requires no camera, runs in < 0.3s):
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover tests
+.\.venv\Scripts\python.exe -m unittest discover -v tests
 ```
 
 ---
