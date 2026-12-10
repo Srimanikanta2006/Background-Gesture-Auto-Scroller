@@ -141,7 +141,34 @@ Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.pyw*'
 * **100% Offline**: All computer vision runs locally on your CPU using Google MediaPipe.
 * **Zero Telemetry**: No camera frames, images, or metrics are ever saved to disk or transmitted over the internet.
 * **Single-Instance Mutex**: Uses native Windows `CreateMutexW` to prevent duplicate background instances from competing for your webcam.
+* **Top-Left Corner Fail-Safe & Timeout**: Moving your mouse cursor into the top-left corner of your primary screen immediately pauses scrolling, and Toggle Mode auto-stops after 30 minutes of continuous unattended scrolling.
 * **Adaptive Low-Load Polling**: Drops webcam checks to ~5.5 FPS when no hand is in frame and releases the camera completely when paused.
+
+---
+
+## 📁 Project Structure
+
+```text
+Background-Gesture-Auto-Scroller/
+├── engine/
+│   ├── camera.py            # Low-latency DirectShow webcam opener & overlay helper
+│   ├── gesture_detector.py  # Scale-invariant MediaPipe 2-finger / 1-finger / palm detector
+│   └── scroller.py          # Win32 smooth wheel scroller, fail-safe, & Toggle/Hold state machine
+├── tests/
+│   ├── test_gesture.py      # Gesture classification & edge-case unit tests
+│   └── test_scroller.py     # Scroller, fail-safe, & Toggle/Hold unit tests
+├── assets/
+│   ├── demo.gif             # Animated README walkthrough
+│   └── demo.mp4             # High-resolution video walkthrough
+├── main.pyw                 # Invisible background runner & Windows System Tray app
+├── test_camera.py           # Live camera preview & gesture diagnostic tool
+├── generate_promo_video.py  # Script to regenerate demo.gif / demo.mp4
+├── setup.bat                # One-click virtual environment & dependency installer
+├── start_silent.vbs         # Stealth background launcher (zero terminal window)
+├── start.bat                # Standard background launcher
+├── stop.bat                 # Folder-scoped background process stopper
+└── requirements.txt         # Pinned Python dependencies
+```
 
 ---
 
